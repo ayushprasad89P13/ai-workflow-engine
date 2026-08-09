@@ -1,0 +1,39 @@
+# ==============================================================================
+# VIEW: public.org_monthly_usage
+# Aggregation view showing completed runs per org in the current calendar month.
+# RLS: Scoped to orgs where the requesting user is a member.
+# ==============================================================================
+table:
+  schema: public
+  name: org_monthly_usage
+  is_enum: false
+
+# --- Relationships ---
+# Manual relationship since this is a view (no auto-detected FKs)
+object_relationships:
+  - name: organization
+    using:
+      manual_configuration:
+        remote_table:
+          schema: public
+          name: organizations
+        column_mapping:
+          org_id: id
+
+# --- Permissions ---
+
+# SELECT: Any org member can see usage stats for their org(s).
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - org_id
+        - org_name
+        - quota_limit
+        - quota_used
+        - completed_runs_this_month
+      filter:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id

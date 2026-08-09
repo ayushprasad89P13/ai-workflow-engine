@@ -1,0 +1,49 @@
+# ==============================================================================
+# TABLE: public.step_runs
+# RLS: All org members can read step_runs for real-time monitoring.
+#       No user-level INSERT/UPDATE/DELETE — fully managed by execution engine.
+# ==============================================================================
+table:
+  schema: public
+  name: step_runs
+
+# --- Relationships ---
+object_relationships:
+  - name: workflow_run
+    using:
+      foreign_key_constraint_on: workflow_run_id
+  - name: step
+    using:
+      foreign_key_constraint_on: step_id
+
+# --- Permissions ---
+
+# SELECT: Any org member can read step_runs (drives the real-time dashboard).
+# Filter traverses: step_run → workflow_run → organization → org_members
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - workflow_run_id
+        - step_id
+        - status
+        - input
+        - output
+        - error
+        - attempt_count
+        - approved_by
+        - approved_at
+        - created_at
+        - updated_at
+      filter:
+        workflow_run:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+
+# No INSERT/UPDATE/DELETE for 'user' role.
+# step_runs are created and mutated exclusively by the execution engine
+# using the admin secret, ensuring transactional integrity and preventing
+# users from tampering with execution state.

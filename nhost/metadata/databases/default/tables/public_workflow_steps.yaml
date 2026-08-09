@@ -1,0 +1,103 @@
+# ==============================================================================
+# TABLE: public.workflow_steps
+# RLS: All org members can read steps.
+#       Only 'owner' and 'editor' can create/update/delete.
+#       Layer 2 (Action webhook) additionally restricts db_write/notify types
+#       to 'owner' only.
+# ==============================================================================
+table:
+  schema: public
+  name: workflow_steps
+
+# --- Relationships ---
+object_relationships:
+  - name: workflow
+    using:
+      foreign_key_constraint_on: workflow_id
+
+array_relationships:
+  - name: step_runs
+    using:
+      foreign_key_constraint_on:
+        column: step_id
+        table:
+          schema: public
+          name: step_runs
+
+# --- Permissions ---
+
+# SELECT: Any org member can read steps (via workflow → organization → org_members).
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - workflow_id
+        - step_order
+        - type
+        - config
+        - created_at
+        - updated_at
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+
+# INSERT: Owner or editor can add steps.
+# NOTE: Layer 2 enforcement (validate-step-creation webhook) additionally blocks
+# editors from creating 'db_write', 'notify', or 'approval_gate' step types.
+insert_permissions:
+  - role: user
+    permission:
+      columns:
+        - workflow_id
+        - step_order
+        - type
+        - config
+      check:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor
+
+# UPDATE: Owner or editor can modify steps.
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - step_order
+        - type
+        - config
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor
+      check: {}
+
+# DELETE: Owner or editor can remove steps.
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor

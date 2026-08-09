@@ -1,0 +1,71 @@
+# ==============================================================================
+# TABLE: public.workflow_runs
+# RLS: All org members can read runs.
+#       Only 'owner' and 'editor' can insert (trigger) runs.
+#       No user-level UPDATE/DELETE — managed by execution engine with admin secret.
+# ==============================================================================
+table:
+  schema: public
+  name: workflow_runs
+
+# --- Relationships ---
+object_relationships:
+  - name: workflow
+    using:
+      foreign_key_constraint_on: workflow_id
+  - name: organization
+    using:
+      foreign_key_constraint_on: org_id
+
+array_relationships:
+  - name: step_runs
+    using:
+      foreign_key_constraint_on:
+        column: workflow_run_id
+        table:
+          schema: public
+          name: step_runs
+  - name: notifications
+    using:
+      foreign_key_constraint_on:
+        column: workflow_run_id
+        table:
+          schema: public
+          name: notifications
+
+# --- Permissions ---
+
+# SELECT: Any org member can view runs (for monitoring/dashboards).
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - workflow_id
+        - org_id
+        - status
+        - created_at
+        - finished_at
+      filter:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+
+# INSERT: Only 'owner' or 'editor' can trigger new runs.
+# Viewers explicitly cannot trigger runs (spec requirement).
+insert_permissions:
+  - role: user
+    permission:
+      columns:
+        - workflow_id
+        - org_id
+      check:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+            role:
+              _in:
+                - owner
+                - editor

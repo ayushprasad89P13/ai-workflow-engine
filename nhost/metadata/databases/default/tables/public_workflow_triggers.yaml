@@ -1,0 +1,89 @@
+# ==============================================================================
+# TABLE: public.workflow_triggers
+# RLS: All org members can read triggers.
+#       Only 'owner' and 'editor' can create/update/delete.
+#       Layer 2 restricts 'webhook' type triggers to 'owner' only.
+# ==============================================================================
+table:
+  schema: public
+  name: workflow_triggers
+
+# --- Relationships ---
+object_relationships:
+  - name: workflow
+    using:
+      foreign_key_constraint_on: workflow_id
+
+# --- Permissions ---
+
+# SELECT: Any org member can read triggers.
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - workflow_id
+        - type
+        - config
+        - created_at
+        - updated_at
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+
+# INSERT: Owner or editor can create triggers.
+# Layer 2: webhook triggers restricted to owners via validate-step-creation action.
+insert_permissions:
+  - role: user
+    permission:
+      columns:
+        - workflow_id
+        - type
+        - config
+      check:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor
+
+# UPDATE: Owner or editor can modify trigger config.
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - type
+        - config
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor
+      check: {}
+
+# DELETE: Owner or editor can remove triggers.
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        workflow:
+          organization:
+            org_members:
+              user_id:
+                _eq: X-Hasura-User-Id
+              role:
+                _in:
+                  - owner
+                  - editor

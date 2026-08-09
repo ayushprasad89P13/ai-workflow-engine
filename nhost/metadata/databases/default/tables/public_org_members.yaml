@@ -1,0 +1,77 @@
+# ==============================================================================
+# TABLE: public.org_members
+# RLS: Users can see members of orgs they belong to.
+#       Only 'owner' can INSERT/UPDATE/DELETE members.
+# ==============================================================================
+table:
+  schema: public
+  name: org_members
+
+# --- Relationships ---
+object_relationships:
+  - name: organization
+    using:
+      foreign_key_constraint_on: org_id
+
+# --- Permissions ---
+
+# SELECT: Any org member can view all members of their org(s).
+# Filter: "show org_members where the parent org has ME as a member"
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - org_id
+        - user_id
+        - role
+        - created_at
+        - updated_at
+      filter:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+
+# INSERT: Only 'owner' of the target org can add new members.
+insert_permissions:
+  - role: user
+    permission:
+      columns:
+        - org_id
+        - user_id
+        - role
+      check:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+            role:
+              _eq: owner
+
+# UPDATE: Only 'owner' of the org can change a member's role.
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - role
+      filter:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+            role:
+              _eq: owner
+      check: {}
+
+# DELETE: Only 'owner' of the org can remove members.
+delete_permissions:
+  - role: user
+    permission:
+      filter:
+        organization:
+          org_members:
+            user_id:
+              _eq: X-Hasura-User-Id
+            role:
+              _eq: owner

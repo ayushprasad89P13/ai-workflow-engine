@@ -1,0 +1,50 @@
+# ==============================================================================
+# HASURA ACTIONS — GraphQL Type Definitions
+# Defines the input/output types for custom business logic actions.
+# ==============================================================================
+
+# --- Action: triggerWorkflowRun ---
+# Starts a workflow execution. Supports resuming from a specific step
+# (used internally by approveStep for pause/resume flows).
+type Mutation {
+  triggerWorkflowRun(
+    workflow_id: uuid!
+    start_step_order: Int
+  ): TriggerWorkflowRunOutput
+}
+
+type TriggerWorkflowRunOutput {
+  workflow_run_id: uuid!
+  status: String!
+  message: String!
+}
+
+# --- Action: approveStep ---
+# Approves a paused approval_gate step and resumes workflow execution.
+type Mutation {
+  approveStep(
+    step_run_id: uuid!
+  ): ApproveStepOutput
+}
+
+type ApproveStepOutput {
+  success: Boolean!
+  message: String!
+  resumed: Boolean!
+}
+
+# --- Action: validateStepCreation ---
+# Pre-insert validation webhook for workflow_steps.
+# Enforces Layer 2: only owners can create db_write/notify/approval_gate steps.
+type Mutation {
+  validateStepCreation(
+    workflow_id: uuid!
+    step_type: String!
+    user_id: uuid!
+  ): ValidateStepCreationOutput
+}
+
+type ValidateStepCreationOutput {
+  allowed: Boolean!
+  reason: String
+}

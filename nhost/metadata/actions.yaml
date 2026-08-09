@@ -1,0 +1,61 @@
+# ==============================================================================
+# HASURA ACTIONS — Handler Configuration
+# Maps GraphQL actions to serverless function endpoints.
+# ==============================================================================
+actions:
+  # --- triggerWorkflowRun ---
+  # Core execution engine entry point. Validates auth, checks quota,
+  # then sequentially executes workflow steps.
+  - name: triggerWorkflowRun
+    definition:
+      kind: synchronous
+      handler: "{{NHOST_FUNCTIONS_URL}}/v1/trigger-workflow-run"
+      forward_client_headers: true
+      timeout: 300  # 5 minute timeout for long-running workflows
+    permissions:
+      - role: user
+    comment: >
+      Triggers a workflow run. Validates caller is owner/editor in the workflow's org,
+      checks org quota, then executes steps sequentially. Supports resuming from a
+      specific step_order (used by approveStep for pause/resume).
+
+  # --- approveStep ---
+  # Handles approval of paused approval_gate steps and resumes execution.
+  - name: approveStep
+    definition:
+      kind: synchronous
+      handler: "{{NHOST_FUNCTIONS_URL}}/v1/approve-step"
+      forward_client_headers: true
+      timeout: 300
+    permissions:
+      - role: user
+    comment: >
+      Approves a paused step_run. Validates caller is owner/editor in the run's org.
+      Sets step_run to completed, records approved_by/approved_at, then invokes
+      triggerWorkflowRun to resume execution from the next step.
+
+  # --- validateStepCreation ---
+  # Layer 2 pre-insert validation for restricted step types.
+  - name: validateStepCreation
+    definition:
+      kind: synchronous
+      handler: "{{NHOST_FUNCTIONS_URL}}/v1/validate-step-creation"
+      forward_client_headers: true
+    permissions:
+      - role: user
+    comment: >
+      Layer 2 enforcement: validates that only owners can create steps of type
+      'db_write', 'notify', or 'approval_gate'. Called by the frontend before
+      inserting restricted step types.
+
+# ==============================================================================
+# CUSTOM TYPES — Referenced by action definitions
+# ==============================================================================
+custom_types:
+  enums: []
+  input_objects: []
+  objects:
+    - name: TriggerWorkflowRunOutput
+    - name: ApproveStepOutput
+    - name: ValidateStepCreationOutput
+  scalars: []

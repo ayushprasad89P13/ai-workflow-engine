@@ -1,0 +1,65 @@
+# ==============================================================================
+# TABLE: public.organizations
+# RLS: Users can only see/modify orgs where they are a member.
+#       Only 'owner' role can update org settings.
+# ==============================================================================
+table:
+  schema: public
+  name: organizations
+
+# --- Relationships ---
+array_relationships:
+  - name: org_members
+    using:
+      foreign_key_constraint_on:
+        column: org_id
+        table:
+          schema: public
+          name: org_members
+  - name: workflows
+    using:
+      foreign_key_constraint_on:
+        column: org_id
+        table:
+          schema: public
+          name: workflows
+  - name: workflow_runs
+    using:
+      foreign_key_constraint_on:
+        column: org_id
+        table:
+          schema: public
+          name: workflow_runs
+
+# --- Permissions ---
+
+# SELECT: Any member of the org can read org details.
+select_permissions:
+  - role: user
+    permission:
+      columns:
+        - id
+        - name
+        - quota_limit
+        - quota_used
+        - created_at
+        - updated_at
+      filter:
+        org_members:
+          user_id:
+            _eq: X-Hasura-User-Id
+
+# UPDATE: Only 'owner' can modify org settings (name, quota_limit).
+update_permissions:
+  - role: user
+    permission:
+      columns:
+        - name
+        - quota_limit
+      filter:
+        org_members:
+          user_id:
+            _eq: X-Hasura-User-Id
+          role:
+            _eq: owner
+      check: {}

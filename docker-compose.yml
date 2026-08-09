@@ -1,0 +1,72 @@
+# ==============================================================================
+# Docker Compose — Standalone Fallback
+# Use this if you don't have the Nhost CLI installed.
+# Provides PostgreSQL + Hasura GraphQL Engine for local development.
+#
+# Usage:
+#   docker-compose up -d
+#   Apply migrations: psql postgresql://postgres:postgres@localhost:5432/postgres -f nhost/migrations/default/1691539200000_initial_schema/up.sql
+#   Apply metadata:   hasura metadata apply --endpoint http://localhost:8080 --admin-secret nhost-admin-secret --project nhost
+#   Apply seeds:      psql postgresql://postgres:postgres@localhost:5432/postgres -f nhost/seeds/default/001_seed_data.sql
+# ==============================================================================
+
+version: "3.8"
+
+services:
+  # --- PostgreSQL Database ---
+  postgres:
+    image: postgres:14-alpine
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Auto-apply migrations on first startup
+      - ./nhost/migrations/default/1691539200000_initial_schema/up.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- Hasura GraphQL Engine ---
+  hasura:
+    image: hasura/graphql-engine:v2.40.0
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Database connection
+      HASURA_GRAPHQL_DATABASE_URL: "postgresql://postgres:postgres@postgres:5432/postgres"
+      # Admin secret for metadata/console access
+      HASURA_GRAPHQL_ADMIN_SECRET: "nhost-admin-secret"
+      # Enable development mode features
+      HASURA_GRAPHQL_DEV_MODE: "true"
+      HASURA_GRAPHQL_ENABLE_CONSOLE: "true"
+      HASURA_GRAPHQL_ENABLED_LOG_TYPES: "startup, http-log, webhook-log, websocket-log, query-log"
+      # Enable live queries for subscriptions
+      HASURA_GRAPHQL_LIVE_QUERIES_MULTIPLEXED_REFETCH_INTERVAL: 1000
+      # JWT secret for Nhost Auth (configure when integrating auth)
+      # HASURA_GRAPHQL_JWT_SECRET: '{"type":"HS256","key":"your-jwt-secret-key-min-32-chars!!"}'
+      # Unauthorized role for public endpoints (e.g., webhook trigger)
+      HASURA_GRAPHQL_UNAUTHORIZED_ROLE: "anonymous"
+      # Functions URL (for action handlers — update to your functions server URL)
+      NHOST_FUNCTIONS_URL: "http://host.docker.internal:3000"
+      # Webhook secret for event trigger authentication
+      NHOST_WEBHOOK_SECRET: "nhost-webhook-secret"
+
+  # --- Functions Server (for development) ---
+  # When developing locally without Nhost CLI, run functions separately:
+  #   cd functions && npx ts-node-dev --respawn trigger-workflow-run.ts
+  # Or use the included dev server setup (see README.md).
+
+volumes:
+  pgdata:
+    driver: local
